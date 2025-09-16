@@ -1,0 +1,1065 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人力成本分析专家 - 在线SaaS工具</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- 使用Supabase作为后端服务，简化开发 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.38.4/dist/umd/supabase.min.js"></script>
+    
+    <script>
+        // 配置Tailwind
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3b82f6',
+                        secondary: '#10b981',
+                        accent: '#6366f1',
+                        neutral: '#64748b',
+                        'neutral-light': '#f1f5f9'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .card-shadow {
+                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            }
+            .transition-all-300 {
+                transition: all 300ms ease-in-out;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans text-gray-800 min-h-screen flex flex-col">
+    <!-- 导航栏 -->
+    <header id="navbar" class="bg-white shadow-md fixed w-full z-50 transition-all duration-300">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <i class="fa fa-line-chart text-primary text-2xl"></i>
+                <h1 class="text-xl font-bold text-gray-800">人力成本分析专家</h1>
+            </div>
+            
+            <div class="flex items-center space-x-6">
+                <a href="#" class="hidden md:block text-gray-600 hover:text-primary transition-all-300">帮助中心</a>
+                <a href="#" class="hidden md:block text-gray-600 hover:text-primary transition-all-300">定价</a>
+                
+                <div id="auth-buttons" class="flex space-x-3">
+                    <button id="login-btn" class="px-4 py-2 border border-primary text-primary rounded-md hover:bg-primary/5 transition-all-300">登录</button>
+                    <button id="register-btn" class="px-4 py-2 bg-primary text-white rounded-md hover:bg-primary/90 transition-all-300">注册</button>
+                </div>
+                
+                <div id="user-menu" class="hidden items-center space-x-3">
+                    <span id="username-display" class="text-gray-700"></span>
+                    <div class="relative">
+                        <button id="user-dropdown-btn" class="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center">
+                            <i class="fa fa-user"></i>
+                        </button>
+                        <div id="user-dropdown" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-10">
+                            <a href="#" id="profile-link" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">个人资料</a>
+                            <a href="#" id="my-data-link" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">我的数据分析</a>
+                            <a href="#" id="logout-link" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">退出登录</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主内容区 -->
+    <main class="flex-grow pt-20 pb-10">
+        <!-- 登录/注册模态框 -->
+        <div id="auth-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 id="modal-title" class="text-2xl font-bold text-gray-800">用户登录</h2>
+                        <button id="close-modal" class="text-gray-500 hover:text-gray-700">
+                            <i class="fa fa-times text-xl"></i>
+                        </button>
+                    </div>
+                    
+                    <form id="auth-form">
+                        <div class="mb-4">
+                            <label for="email" class="block text-gray-700 mb-2">邮箱</label>
+                            <input type="email" id="email" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent" required>
+                        </div>
+                        
+                        <div class="mb-6">
+                            <label for="password" class="block text-gray-700 mb-2">密码</label>
+                            <input type="password" id="password" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent" required>
+                        </div>
+                        
+                        <button type="submit" class="w-full bg-primary text-white py-2 px-4 rounded-md hover:bg-primary/90 transition-all-300 font-medium">
+                            <span id="form-submit-text">登录</span>
+                        </button>
+                    </form>
+                    
+                    <div class="mt-4 text-center">
+                        <p class="text-gray-600">
+                            <span id="modal-switch-text">还没有账号？</span>
+                            <button id="switch-auth-mode" class="text-primary hover:underline">注册</button>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 欢迎页面 (未登录状态) -->
+        <section id="welcome-section" class="container mx-auto px-4 py-8">
+            <div class="text-center max-w-3xl mx-auto mb-12">
+                <h2 class="text-[clamp(1.8rem,4vw,2.8rem)] font-bold text-gray-800 mb-4">
+                    轻松管理和分析您的人力成本
+                </h2>
+                <p class="text-gray-600 text-lg mb-8">
+                    上传您的员工数据，一键生成专业分析报告，帮助您优化人力资源配置
+                </p>
+                <button id="get-started-btn" class="bg-primary hover:bg-primary/90 text-white px-8 py-3 rounded-md text-lg font-medium transition-all-300 shadow-lg hover:shadow-xl">
+                    立即开始 <i class="fa fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+            
+            <div class="grid md:grid-cols-3 gap-8 mb-16">
+                <div class="bg-white rounded-lg p-6 card-shadow hover:translate-y-[-5px] transition-all-300">
+                    <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mb-4">
+                        <i class="fa fa-upload text-primary text-xl"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-3">简单上传</h3>
+                    <p class="text-gray-600">
+                        只需上传您的Excel员工数据，系统自动处理并分析，无需复杂操作
+                    </p>
+                </div>
+                
+                <div class="bg-white rounded-lg p-6 card-shadow hover:translate-y-[-5px] transition-all-300">
+                    <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                        <i class="fa fa-bar-chart text-secondary text-xl"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-3">智能分析</h3>
+                    <p class="text-gray-600">
+                        自动生成部门成本占比、岗位薪资分析等多维度数据图表
+                    </p>
+                </div>
+                
+                <div class="bg-white rounded-lg p-6 card-shadow hover:translate-y-[-5px] transition-all-300">
+                    <div class="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center mb-4">
+                        <i class="fa fa-file-pdf-o text-accent text-xl"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-3">报告导出</h3>
+                    <p class="text-gray-600">
+                        一键导出专业分析报告，支持PDF格式，方便汇报和存档
+                    </p>
+                </div>
+            </div>
+            
+            <div class="bg-white rounded-lg p-6 md:p-8 card-shadow max-w-4xl mx-auto">
+                <h3 class="text-2xl font-bold text-center mb-8">使用示例</h3>
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div>
+                        <img src="https://picsum.photos/id/20/600/400" alt="部门成本分析示例图" class="w-full h-auto rounded-md shadow">
+                        <p class="text-center mt-2 text-gray-600">部门成本占比分析</p>
+                    </div>
+                    <div>
+                        <img src="https://picsum.photos/id/48/600/400" alt="岗位薪资分析示例图" class="w-full h-auto rounded-md shadow">
+                        <p class="text-center mt-2 text-gray-600">岗位平均薪资分析</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 数据分析页面 (登录后显示) -->
+        <section id="analysis-section" class="container mx-auto px-4 py-8 hidden">
+            <div class="bg-white rounded-lg p-6 card-shadow mb-8">
+                <h2 class="text-2xl font-bold mb-6">上传您的员工数据</h2>
+                
+                <div class="mb-6">
+                    <p class="text-gray-600 mb-4">请上传包含员工信息的Excel文件，支持.xlsx和.xls格式</p>
+                    
+                    <div id="upload-area" class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-primary transition-all-300 cursor-pointer">
+                        <i class="fa fa-cloud-upload text-4xl text-gray-400 mb-4"></i>
+                        <p class="text-gray-600 mb-2">点击或拖拽文件到此处上传</p>
+                        <p class="text-gray-400 text-sm">支持 .xlsx, .xls 格式</p>
+                        <input type="file" id="file-upload" class="hidden" accept=".xlsx,.xls">
+                    </div>
+                    
+                    <div class="mt-4 text-center">
+                        <a href="#" id="download-template" class="text-primary hover:underline inline-flex items-center">
+                            <i class="fa fa-download mr-1"></i> 下载模板文件
+                        </a>
+                    </div>
+                </div>
+                
+                <div id="file-info" class="hidden mb-6 p-4 bg-gray-50 rounded-md border border-gray-200">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center">
+                            <i class="fa fa-file-excel-o text-green-600 text-xl mr-3"></i>
+                            <div>
+                                <p id="file-name" class="font-medium"></p>
+                                <p id="file-size" class="text-sm text-gray-500"></p>
+                            </div>
+                        </div>
+                        <button id="remove-file" class="text-red-500 hover:text-red-700">
+                            <i class="fa fa-times"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <button id="analyze-btn" class="bg-primary hover:bg-primary/90 text-white px-6 py-2 rounded-md transition-all-300 disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                    开始分析 <i class="fa fa-play ml-1"></i>
+                </button>
+            </div>
+            
+            <!-- 分析结果区域 -->
+            <div id="results-area" class="grid md:grid-cols-2 gap-8 mb-8 hidden">
+                <div class="bg-white rounded-lg p-6 card-shadow">
+                    <h3 class="text-xl font-semibold mb-4">部门成本占比</h3>
+                    <div class="h-80">
+                        <canvas id="department-chart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-lg p-6 card-shadow">
+                    <h3 class="text-xl font-semibold mb-4">岗位平均成本 TOP5</h3>
+                    <div class="h-80">
+                        <canvas id="position-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 数据表格区域 -->
+            <div id="data-table-area" class="bg-white rounded-lg p-6 card-shadow mb-8 hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xl font-semibold">员工成本明细</h3>
+                    <button id="export-excel" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md transition-all-300 flex items-center">
+                        <i class="fa fa-download mr-2"></i> 导出Excel
+                    </button>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead>
+                            <tr>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">姓名</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">部门</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">岗位</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">月薪(元)</th>
+                                <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">入职日期</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employee-table-body" class="bg-white divide-y divide-gray-200">
+                            <!-- 表格内容将通过JavaScript动态生成 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <!-- 报告导出区域 -->
+            <div id="report-section" class="bg-white rounded-lg p-6 card-shadow text-center hidden">
+                <h3 class="text-xl font-semibold mb-4">生成分析报告</h3>
+                <p class="text-gray-600 mb-6">将您的分析结果导出为专业PDF报告，方便分享和汇报</p>
+                <button id="generate-report" class="bg-accent hover:bg-accent/90 text-white px-6 py-2 rounded-md transition-all-300 flex items-center mx-auto">
+                    <i class="fa fa-file-pdf-o mr-2"></i> 生成PDF报告
+                </button>
+            </div>
+            
+            <!-- 历史分析记录 -->
+            <div id="history-section" class="bg-white rounded-lg p-6 card-shadow">
+                <h3 class="text-xl font-semibold mb-6">我的历史分析</h3>
+                
+                <div id="history-list" class="space-y-4">
+                    <!-- 历史记录将通过JavaScript动态生成 -->
+                    <div class="text-center text-gray-500 py-8">
+                        您暂无历史分析记录
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- 页脚 -->
+    <footer class="bg-gray-800 text-white py-10">
+        <div class="container mx-auto px-4">
+            <div class="grid md:grid-cols-4 gap-8">
+                <div>
+                    <div class="flex items-center space-x-2 mb-4">
+                        <i class="fa fa-line-chart text-primary text-2xl"></i>
+                        <h3 class="text-xl font-bold">人力成本分析专家</h3>
+                    </div>
+                    <p class="text-gray-400">
+                        简单、高效的人力成本分析工具，帮助企业优化人力资源配置
+                    </p>
+                </div>
+                
+                <div>
+                    <h4 class="text-lg font-semibold mb-4">产品</h4>
+                    <ul class="space-y-2 text-gray-400">
+                        <li><a href="#" class="hover:text-white transition-all-300">功能介绍</a></li>
+                        <li><a href="#" class="hover:text-white transition-all-300">定价方案</a></li>
+                        <li><a href="#" class="hover:text-white transition-all-300">使用教程</a></li>
+                    </ul>
+                </div>
+                
+                <div>
+                    <h4 class="text-lg font-semibold mb-4">支持</h4>
+                    <ul class="space-y-2 text-gray-400">
+                        <li><a href="#" class="hover:text-white transition-all-300">帮助中心</a></li>
+                        <li><a href="#" class="hover:text-white transition-all-300">联系我们</a></li>
+                        <li><a href="#" class="hover:text-white transition-all-300">常见问题</a></li>
+                    </ul>
+                </div>
+                
+                <div>
+                    <h4 class="text-lg font-semibold mb-4">法律</h4>
+                    <ul class="space-y-2 text-gray-400">
+                        <li><a href="#" class="hover:text-white transition-all-300">隐私政策</a></li>
+                        <li><a href="#" class="hover:text-white transition-all-300">服务条款</a></li>
+                        <li><a href="#" class="hover:text-white transition-all-300">数据安全</a></li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="border-t border-gray-700 mt-8 pt-8 text-center text-gray-400">
+                <p>&copy; 2023 人力成本分析专家 - 保留所有权利</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 通知提示组件 -->
+    <div id="notification" class="fixed bottom-4 right-4 bg-gray-800 text-white px-6 py-3 rounded-md shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 flex items-center">
+        <i id="notification-icon" class="fa fa-check-circle mr-2 text-green-400"></i>
+        <span id="notification-message"></span>
+    </div>
+
+    <script>
+        // 初始化Supabase客户端 (使用示例项目的匿名密钥，实际使用时需要替换为您自己的)
+        const supabaseUrl = 'https://hefugdmrqpumcrfshbfz.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhlZnVnZG1ycXB1bWNyZnNoYmZ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTc5OTQyNzUsImV4cCI6MjA3MzU3MDI3NX0.Y2Nxfuom3ST4owDutcdcnMlZKw_T2GtsoQ1LettTxsk';
+        const supabase = window.supabase.createClient(supabaseUrl, supabaseKey);
+        
+        // 全局变量
+        let currentUser = null;
+        let uploadedFile = null;
+        let employeeData = [];
+        let departmentChart = null;
+        let positionChart = null;
+        
+        // DOM元素
+        const authModal = document.getElementById('auth-modal');
+        const loginBtn = document.getElementById('login-btn');
+        const registerBtn = document.getElementById('register-btn');
+        const closeModal = document.getElementById('close-modal');
+        const authForm = document.getElementById('auth-form');
+        const modalTitle = document.getElementById('modal-title');
+        const switchAuthMode = document.getElementById('switch-auth-mode');
+        const modalSwitchText = document.getElementById('modal-switch-text');
+        const formSubmitText = document.getElementById('form-submit-text');
+        const authButtons = document.getElementById('auth-buttons');
+        const userMenu = document.getElementById('user-menu');
+        const usernameDisplay = document.getElementById('username-display');
+        const userDropdownBtn = document.getElementById('user-dropdown-btn');
+        const userDropdown = document.getElementById('user-dropdown');
+        const logoutLink = document.getElementById('logout-link');
+        const welcomeSection = document.getElementById('welcome-section');
+        const analysisSection = document.getElementById('analysis-section');
+        const getStartedBtn = document.getElementById('get-started-btn');
+        const uploadArea = document.getElementById('upload-area');
+        const fileUpload = document.getElementById('file-upload');
+        const fileInfo = document.getElementById('file-info');
+        const fileName = document.getElementById('file-name');
+        const fileSize = document.getElementById('file-size');
+        const removeFile = document.getElementById('remove-file');
+        const analyzeBtn = document.getElementById('analyze-btn');
+        const resultsArea = document.getElementById('results-area');
+        const dataTableArea = document.getElementById('data-table-area');
+        const employeeTableBody = document.getElementById('employee-table-body');
+        const reportSection = document.getElementById('report-section');
+        const generateReport = document.getElementById('generate-report');
+        const exportExcel = document.getElementById('export-excel');
+        const downloadTemplate = document.getElementById('download-template');
+        const notification = document.getElementById('notification');
+        const notificationIcon = document.getElementById('notification-icon');
+        const notificationMessage = document.getElementById('notification-message');
+        const historySection = document.getElementById('history-section');
+        const historyList = document.getElementById('history-list');
+        const myDataLink = document.getElementById('my-data-link');
+        
+        // 初始化
+        async function init() {
+            // 检查用户登录状态
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session) {
+                currentUser = session.user;
+                showUserLoggedInState();
+            }
+            
+            // 监听用户认证状态变化
+            supabase.auth.onAuthStateChange((_event, session) => {
+                if (session) {
+                    currentUser = session.user;
+                    showUserLoggedInState();
+                } else {
+                    currentUser = null;
+                    showUserLoggedOutState();
+                }
+            });
+            
+            // 导航栏滚动效果
+            window.addEventListener('scroll', () => {
+                const navbar = document.getElementById('navbar');
+                if (window.scrollY > 10) {
+                    navbar.classList.add('py-2');
+                    navbar.classList.remove('py-3');
+                } else {
+                    navbar.classList.add('py-3');
+                    navbar.classList.remove('py-2');
+                }
+            });
+            
+            // 绑定事件处理函数
+            bindEventListeners();
+        }
+        
+        // 绑定事件处理函数
+        function bindEventListeners() {
+            // 认证相关
+            loginBtn.addEventListener('click', () => openAuthModal('login'));
+            registerBtn.addEventListener('click', () => openAuthModal('register'));
+            closeModal.addEventListener('click', closeAuthModal);
+            switchAuthMode.addEventListener('click', switchAuthFormMode);
+            authForm.addEventListener('submit', handleAuthSubmit);
+            logoutLink.addEventListener('click', handleLogout);
+            userDropdownBtn.addEventListener('click', toggleUserDropdown);
+            getStartedBtn.addEventListener('click', () => openAuthModal('register'));
+            
+            // 文件上传相关
+            uploadArea.addEventListener('click', () => fileUpload.click());
+            fileUpload.addEventListener('change', handleFileUpload);
+            uploadArea.addEventListener('dragover', handleDragOver);
+            uploadArea.addEventListener('drop', handleDrop);
+            removeFile.addEventListener('click', removeUploadedFile);
+            analyzeBtn.addEventListener('click', analyzeData);
+            
+            // 分析结果相关
+            generateReport.addEventListener('click', generatePDFReport);
+            exportExcel.addEventListener('click', exportToExcel);
+            downloadTemplate.addEventListener('click', downloadExcelTemplate);
+            
+            // 历史记录相关
+            myDataLink.addEventListener('click', loadHistoryData);
+        }
+        
+        // 显示用户登录状态
+        async function showUserLoggedInState() {
+            authButtons.classList.add('hidden');
+            userMenu.classList.remove('hidden');
+            userMenu.classList.add('flex');
+            usernameDisplay.textContent = currentUser.email.split('@')[0];
+            
+            welcomeSection.classList.add('hidden');
+            analysisSection.classList.remove('hidden');
+            
+            // 加载历史分析数据
+            loadHistoryData();
+        }
+        
+        // 显示用户未登录状态
+        function showUserLoggedOutState() {
+            authButtons.classList.remove('hidden');
+            userMenu.classList.add('hidden');
+            userMenu.classList.remove('flex');
+            
+            welcomeSection.classList.remove('hidden');
+            analysisSection.classList.add('hidden');
+        }
+        
+        // 打开认证模态框
+        function openAuthModal(mode = 'login') {
+            authModal.classList.remove('hidden');
+            if (mode === 'login') {
+                modalTitle.textContent = '用户登录';
+                switchAuthMode.textContent = '注册';
+                modalSwitchText.textContent = '还没有账号？';
+                formSubmitText.textContent = '登录';
+                authForm.dataset.mode = 'login';
+            } else {
+                modalTitle.textContent = '用户注册';
+                switchAuthMode.textContent = '登录';
+                modalSwitchText.textContent = '已有账号？';
+                formSubmitText.textContent = '注册';
+                authForm.dataset.mode = 'register';
+            }
+            document.getElementById('email').value = '';
+            document.getElementById('password').value = '';
+        }
+        
+        // 关闭认证模态框
+        function closeAuthModal() {
+            authModal.classList.add('hidden');
+        }
+        
+        // 切换认证表单模式（登录/注册）
+        function switchAuthFormMode() {
+            const currentMode = authForm.dataset.mode;
+            if (currentMode === 'login') {
+                openAuthModal('register');
+            } else {
+                openAuthModal('login');
+            }
+        }
+        
+        // 处理认证提交
+        async function handleAuthSubmit(e) {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const mode = authForm.dataset.mode;
+            
+            try {
+                if (mode === 'login') {
+                    await supabase.auth.signInWithPassword({ email, password });
+                    showNotification('登录成功', 'success');
+                } else {
+                    await supabase.auth.signUp({ email, password });
+                    showNotification('注册成功，请查收验证邮件', 'success');
+                }
+                closeAuthModal();
+            } catch (error) {
+                showNotification(error.message, 'error');
+            }
+        }
+        
+        // 处理登出
+        async function handleLogout(e) {
+            e.preventDefault();
+            try {
+                await supabase.auth.signOut();
+                showNotification('已成功退出登录', 'success');
+                toggleUserDropdown();
+            } catch (error) {
+                showNotification(error.message, 'error');
+            }
+        }
+        
+        // 切换用户下拉菜单
+        function toggleUserDropdown() {
+            userDropdown.classList.toggle('hidden');
+        }
+        
+        // 处理文件上传
+        function handleFileUpload(e) {
+            if (e.target.files && e.target.files[0]) {
+                processFile(e.target.files[0]);
+            }
+        }
+        
+        // 处理拖放上传
+        function handleDragOver(e) {
+            e.preventDefault();
+            uploadArea.classList.add('border-primary');
+            uploadArea.classList.add('bg-blue-50');
+        }
+        
+        // 处理文件放下
+        function handleDrop(e) {
+            e.preventDefault();
+            uploadArea.classList.remove('border-primary');
+            uploadArea.classList.remove('bg-blue-50');
+            
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                processFile(e.dataTransfer.files[0]);
+            }
+        }
+        
+        // 处理上传的文件
+        function processFile(file) {
+            // 检查文件类型
+            const fileExtension = file.name.split('.').pop().toLowerCase();
+            if (fileExtension !== 'xlsx' && fileExtension !== 'xls') {
+                showNotification('请上传Excel文件（.xlsx或.xls格式）', 'error');
+                return;
+            }
+            
+            uploadedFile = file;
+            fileName.textContent = file.name;
+            fileSize.textContent = formatFileSize(file.size);
+            fileInfo.classList.remove('hidden');
+            analyzeBtn.removeAttribute('disabled');
+            
+            showNotification('文件上传成功，点击"开始分析"按钮进行分析', 'success');
+        }
+        
+        // 移除已上传的文件
+        function removeUploadedFile() {
+            uploadedFile = null;
+            fileUpload.value = '';
+            fileInfo.classList.add('hidden');
+            analyzeBtn.setAttribute('disabled', 'true');
+        }
+        
+        // 格式化文件大小
+        function formatFileSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            else if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            else return (bytes / 1048576).toFixed(1) + ' MB';
+        }
+        
+        // 分析数据
+        function analyzeData() {
+            if (!uploadedFile) return;
+            
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    // 转换为JSON
+                    employeeData = XLSX.utils.sheet_to_json(worksheet);
+                    
+                    // 验证数据格式
+                    if (!validateEmployeeData(employeeData)) {
+                        showNotification('数据格式不正确，请使用模板文件', 'error');
+                        return;
+                    }
+                    
+                    // 显示分析结果
+                    displayAnalysisResults();
+                    
+                    // 保存分析记录
+                    saveAnalysisRecord();
+                    
+                    showNotification('数据分析完成', 'success');
+                } catch (error) {
+                    showNotification('解析文件时出错: ' + error.message, 'error');
+                }
+            };
+            
+            reader.readAsArrayBuffer(uploadedFile);
+        }
+        
+        // 验证员工数据格式
+        function validateEmployeeData(data) {
+            if (!data || data.length === 0) return false;
+            
+            const requiredFields = ['姓名', '部门', '岗位', '月薪(元)'];
+            const firstRecord = data[0];
+            
+            for (const field of requiredFields) {
+                if (!Object.prototype.hasOwnProperty.call(firstRecord, field)) {
+                    return false;
+                }
+            }
+            
+            return true;
+        }
+        
+        // 显示分析结果
+        function displayAnalysisResults() {
+            // 显示表格数据
+            displayEmployeeTable();
+            
+            // 生成图表
+            generateCharts();
+            
+            // 显示结果区域
+            resultsArea.classList.remove('hidden');
+            dataTableArea.classList.remove('hidden');
+            reportSection.classList.remove('hidden');
+        }
+        
+        // 显示员工表格
+        function displayEmployeeTable() {
+            employeeTableBody.innerHTML = '';
+            
+            // 只显示前10条记录
+            const displayData = employeeData.slice(0, 10);
+            
+            displayData.forEach(employee => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-6 py-4 whitespace-nowrap">${employee['姓名'] || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${employee['部门'] || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${employee['岗位'] || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${formatCurrency(employee['月薪(元)'] || 0)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${employee['入职日期'] || '-'}</td>
+                `;
+                employeeTableBody.appendChild(row);
+            });
+            
+            // 如果有更多数据，显示提示
+            if (employeeData.length > 10) {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td colspan="5" class="px-6 py-4 text-center text-gray-500">
+                        显示前10条，共${employeeData.length}条记录
+                    </td>
+                `;
+                employeeTableBody.appendChild(row);
+            }
+        }
+        
+        // 生成图表
+        function generateCharts() {
+            // 部门成本分析
+            const departmentData = calculateDepartmentCosts();
+            const departmentCtx = document.getElementById('department-chart').getContext('2d');
+            
+            if (departmentChart) {
+                departmentChart.destroy();
+            }
+            
+            departmentChart = new Chart(departmentCtx, {
+                type: 'pie',
+                data: {
+                    labels: departmentData.departments,
+                    datasets: [{
+                        data: departmentData.costs,
+                        backgroundColor: [
+                            '#3b82f6', '#10b981', '#6366f1', '#f59e0b', 
+                            '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const label = context.label || '';
+                                    const value = context.raw || 0;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentage = Math.round((value / total) * 100);
+                                    return `${label}: ${formatCurrency(value)} (${percentage}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            
+            // 岗位平均成本分析
+            const positionData = calculatePositionAverages();
+            const positionCtx = document.getElementById('position-chart').getContext('2d');
+            
+            if (positionChart) {
+                positionChart.destroy();
+            }
+            
+            positionChart = new Chart(positionCtx, {
+                type: 'bar',
+                data: {
+                    labels: positionData.positions,
+                    datasets: [{
+                        label: '平均月薪(元)',
+                        data: positionData.averages,
+                        backgroundColor: '#3b82f6',
+                        borderColor: '#2563eb',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `平均月薪: ${formatCurrency(context.raw)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: {
+                                callback: function(value) {
+                                    return formatCurrency(value);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // 计算部门成本
+        function calculateDepartmentCosts() {
+            const departments = {};
+            
+            employeeData.forEach(employee => {
+                const dept = employee['部门'];
+                const salary = parseFloat(employee['月薪(元)']) || 0;
+                
+                if (departments[dept]) {
+                    departments[dept] += salary;
+                } else {
+                    departments[dept] = salary;
+                }
+            });
+            
+            // 转换为数组并排序
+            const deptArray = Object.entries(departments).sort((a, b) => b[1] - a[1]);
+            
+            return {
+                departments: deptArray.map(item => item[0]),
+                costs: deptArray.map(item => item[1])
+            };
+        }
+        
+        // 计算岗位平均薪资
+        function calculatePositionAverages() {
+            const positions = {};
+            
+            employeeData.forEach(employee => {
+                const position = employee['岗位'];
+                const salary = parseFloat(employee['月薪(元)']) || 0;
+                
+                if (positions[position]) {
+                    positions[position].total += salary;
+                    positions[position].count += 1;
+                } else {
+                    positions[position] = {
+                        total: salary,
+                        count: 1
+                    };
+                }
+            });
+            
+            // 计算平均值并排序
+            const positionArray = Object.entries(positions)
+                .map(([name, data]) => ({
+                    name,
+                    average: data.total / data.count
+                }))
+                .sort((a, b) => b.average - a.average)
+                .slice(0, 5); // 只取前5名
+            
+            return {
+                positions: positionArray.map(item => item.name),
+                averages: positionArray.map(item => item.average)
+            };
+        }
+        
+        // 保存分析记录
+        async function saveAnalysisRecord() {
+            if (!currentUser) return;
+            
+            try {
+                // 计算一些统计数据用于记录
+                const totalEmployees = employeeData.length;
+                const totalCost = employeeData.reduce((sum, emp) => sum + (parseFloat(emp['月薪(元)']) || 0), 0);
+                const avgSalary = totalEmployees > 0 ? totalCost / totalEmployees : 0;
+                
+                const { data, error } = await supabase
+                    .from('analysis_records')
+                    .insert([
+                        {
+                            user_id: currentUser.id,
+                            file_name: uploadedFile.name,
+                            total_employees: totalEmployees,
+                            total_cost: totalCost,
+                            avg_salary: avgSalary,
+                            analysis_date: new Date()
+                        }
+                    ]);
+                
+                if (error) throw error;
+                
+                // 更新历史记录列表
+                loadHistoryData();
+            } catch (error) {
+                console.error('保存分析记录失败:', error);
+            }
+        }
+        
+        // 加载历史分析数据
+        async function loadHistoryData() {
+            if (!currentUser) return;
+            
+            try {
+                const { data, error } = await supabase
+                    .from('analysis_records')
+                    .select('*')
+                    .eq('user_id', currentUser.id)
+                    .order('analysis_date', { ascending: false });
+                
+                if (error) throw error;
+                
+                displayHistoryData(data);
+            } catch (error) {
+                console.error('加载历史记录失败:', error);
+                showNotification('加载历史记录失败', 'error');
+            }
+        }
+        
+        // 显示历史分析数据
+        function displayHistoryData(records) {
+            if (!records || records.length === 0) {
+                historyList.innerHTML = `
+                    <div class="text-center text-gray-500 py-8">
+                        您暂无历史分析记录
+                    </div>
+                `;
+                return;
+            }
+            
+            historyList.innerHTML = '';
+            
+            records.forEach(record => {
+                const recordEl = document.createElement('div');
+                recordEl.className = 'border border-gray-200 rounded-md p-4 hover:shadow-md transition-all-300';
+                
+                const date = new Date(record.analysis_date);
+                const formattedDate = date.toLocaleString();
+                
+                recordEl.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <h4 class="font-medium">${record.file_name}</h4>
+                        <span class="text-sm text-gray-500">${formattedDate}</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4 text-sm">
+                        <div>
+                            <p class="text-gray-500">员工总数</p>
+                            <p class="font-medium">${record.total_employees}</p>
+                        </div>
+                        <div>
+                            <p class="text-gray-500">总成本(月)</p>
+                            <p class="font-medium">${formatCurrency(record.total_cost)}</p>
+                        </div>
+                        <div>
+                            <p class="text-gray-500">平均月薪</p>
+                            <p class="font-medium">${formatCurrency(record.avg_salary)}</p>
+                        </div>
+                    </div>
+                `;
+                
+                historyList.appendChild(recordEl);
+            });
+        }
+        
+        // 生成PDF报告 (模拟)
+        function generatePDFReport() {
+            showNotification('PDF报告生成中...', 'info');
+            
+            // 模拟PDF生成过程
+            setTimeout(() => {
+                showNotification('PDF报告已生成，即将下载', 'success');
+                
+                // 实际项目中，这里会调用后端API生成并下载PDF
+                const link = document.createElement('a');
+                link.href = '#'; // 实际项目中替换为PDF文件URL
+                link.download = '人力成本分析报告_' + new Date().toLocaleDateString() + '.pdf';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }, 1500);
+        }
+        
+        // 导出到Excel
+        function exportToExcel() {
+            if (!employeeData || employeeData.length === 0) return;
+            
+            const worksheet = XLSX.utils.json_to_sheet(employeeData);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, '员工成本数据');
+            
+            // 生成Excel文件并下载
+            XLSX.writeFile(workbook, '员工成本数据_' + new Date().toLocaleDateString() + '.xlsx');
+            showNotification('Excel文件已导出', 'success');
+        }
+        
+        // 下载Excel模板
+        function downloadExcelTemplate(e) {
+            e.preventDefault();
+            
+            // 创建模板数据
+            const templateData = [
+                {
+                    '姓名': '张三',
+                    '部门': '技术部',
+                    '岗位': '前端开发',
+                    '月薪(元)': 15000,
+                    '入职日期': '2022-01-15'
+                },
+                {
+                    '姓名': '李四',
+                    '部门': '市场部',
+                    '岗位': '市场专员',
+                    '月薪(元)': 8000,
+                    '入职日期': '2022-03-20'
+                },
+                {
+                    '姓名': '王五',
+                    '部门': '人力资源部',
+                    '岗位': 'HR经理',
+                    '月薪(元)': 12000,
+                    '入职日期': '2021-11-05'
+                }
+            ];
+            
+            const worksheet = XLSX.utils.json_to_sheet(templateData);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, '员工数据模板');
+            
+            // 生成并下载模板文件
+            XLSX.writeFile(workbook, '员工数据模板.xlsx');
+            showNotification('模板文件已下载', 'success');
+        }
+        
+        // 显示通知
+        function showNotification(message, type = 'info') {
+            notificationMessage.textContent = message;
+            
+            // 设置图标
+            if (type === 'success') {
+                notificationIcon.className = 'fa fa-check-circle mr-2 text-green-400';
+            } else if (type === 'error') {
+                notificationIcon.className = 'fa fa-exclamation-circle mr-2 text-red-400';
+            } else {
+                notificationIcon.className = 'fa fa-info-circle mr-2 text-blue-400';
+            }
+            
+            // 显示通知
+            notification.classList.remove('translate-y-20', 'opacity-0');
+            notification.classList.add('translate-y-0', 'opacity-100');
+            
+            // 3秒后隐藏
+            setTimeout(() => {
+                notification.classList.remove('translate-y-0', 'opacity-100');
+                notification.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+        
+        // 格式化货币
+        function formatCurrency(value) {
+            return '¥' + parseFloat(value).toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
+        }
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
